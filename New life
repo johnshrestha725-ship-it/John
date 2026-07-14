@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TradeLearn Simulator</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #0f172a, #1e2937);
+            color: #e2e8f0;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+        }
+        header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        h1 {
+            color: #60a5fa;
+        }
+        .dashboard {
+            display: grid;
+            grid-template-columns: 1fr 2fr;
+            gap: 20px;
+        }
+        .card {
+            background: #1e2937;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3);
+        }
+        .balance {
+            font-size: 2.5rem;
+            font-weight: bold;
+            color: #34d399;
+        }
+        .down { color: #f87171; }
+        button {
+            background: #3b82f6;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+        }
+        button:hover { background: #2563eb; }
+        button.danger { background: #ef4444; }
+        .asset {
+            display: flex;
+            justify-content: space-between;
+            padding: 12px;
+            background: #334155;
+            margin: 8px 0;
+            border-radius: 8px;
+        }
+        .trade-panel {
+            margin-top: 20px;
+        }
+        input, select {
+            padding: 10px;
+            border-radius: 6px;
+            border: 1px solid #475569;
+            background: #1e2937;
+            color: #e2e8f0;
+            width: 100%;
+            margin: 8px 0;
+        }
+        .log {
+            max-height: 300px;
+            overflow-y: auto;
+            background: #0f172a;
+            padding: 15px;
+            border-radius: 8px;
+            font-size: 0.9rem;
+        }
+        .day-info {
+            text-align: center;
+            font-size: 1.2rem;
+            margin: 15px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>📈 TradeLearn Simulator</h1>
+            <p>Learn trading with realistic daily market simulation</p>
+        </header>
+
+        <div class="dashboard">
+            <!-- Left panel: Portfolio -->
+            <div>
+                <div class="card">
+                    <h2>Your Portfolio</h2>
+                    <div>Balance: <span id="balance" class="balance">$10,000</span></div>
+                    <div style="margin-top: 10px;">Day: <span id="day">1</span></div>
+                    <button onclick="nextDay()" style="width: 100%; margin-top: 15px;">Advance to Next Day</button>
+                </div>
+
+                <div class="card" style="margin-top: 20px;">
+                    <h3>Holdings</h3>
+                    <div id="holdings">No positions yet.</div>
+                </div>
+            </div>
+
+            <!-- Right panel: Market + Trading -->
+            <div>
+                <div class="card">
+                    <h2>Market Prices</h2>
+                    <div id="market"></div>
+                </div>
+
+                <div class="card trade-panel">
+                    <h2>Make a Trade</h2>
+                    <select id="asset-select">
+                        <!-- Populated by JS -->
+                    </select>
+                    <select id="action">
+                        <option value="buy">Buy</option>
+                        <option value="sell">Sell</option>
+                    </select>
+                    <input type="number" id="quantity" placeholder="Quantity (shares)" value="10">
+                    <button onclick="executeTrade()">Execute Trade</button>
+                    <button onclick="resetGame()" class="danger" style="margin-left: 10px;">Reset Simulation</button>
+                </div>
+
+                <div class="card">
+                    <h3>Trading Log</h3>
+                    <div id="log" class="log"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card" style="margin-top: 20px;">
+            <h2>Learning Tips</h2>
+            <ul>
+                <li>Diversify your portfolio to reduce risk</li>
+                <li>Never risk more than 2-5% of your balance on a single trade</li>
+                <li>Watch for volatility — prices move randomly each day</li>
+                <li>Try different strategies over many days</li>
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        // Assets with starting prices
+        let assets = [
+            { name: "AAPL", price: 225, volatility: 1.8 },
+            { name: "TSLA", price: 280, volatility: 3.5 },
+            { name: "GOOGL", price: 165, volatility: 2.1 },
+            { name: "BTC", price: 62000, volatility: 4.2 }
+        ];
+
+        let balance = 10000;
+        let day = 1;
+        let portfolio = {}; // { "AAPL": { qty: 10, avgPrice: 220 } }
+
+        function saveGame() {
+            localStorage.setItem('tradeLearn', JSON.stringify({balance, day, portfolio}));
+        }
+
+        function loadGame() {
+            const saved = localStorage.getItem('tradeLearn');
+            if (saved) {
+                const data = JSON.parse(saved);
+                balance = data.balance || 10000;
+                day = data.day || 1;
+                portfolio = data.portfolio || {};
+            }
+        }
+
+        function updateUI() {
+            document.getElementById('balance').textContent = '$' + balance.toLocaleString();
+            document.getElementById('day').textContent = day;
+
+            // Market prices
+            let marketHTML = '';
+            assets.forEach(asset => {
+                const change = (Math.random() * 6 - 3).toFixed(2); // -3% to +3%
+                const newPrice = (asset.price * (1 + change/100)).toFixed(2);
+                const color = change > 0 ? 'lime' : 'red';
+                marketHTML += `
+                    <div class="asset">
+                        <strong>${asset.name}</strong>
+                        <span>\[ {newPrice} <span style="color:\( {color}"> \){change}%</span></span>
+                    </div>`;
+            });
+            document.getElementById('market').innerHTML = marketHTML;
+
+            // Holdings
+            let holdingsHTML = '';
+            Object.keys(portfolio).forEach(symbol => {
+                const pos = portfolio[symbol];
+                holdingsHTML += `
+                    <div class="asset">
+                        <span>${symbol} × ${pos.qty}</span>
+                        <span>Avg \]{pos.avgPrice}</span>
+                    </div>`;
+            });
+            document.getElementById('holdings').innerHTML = holdingsHTML || 'No positions yet.';
+
+            // Populate asset select
+            const select = document.getElementById('asset-select');
+            select.innerHTML = '';
+            assets.forEach(asset => {
+                const opt = document.createElement('option');
+                opt.value = asset.name;
+                opt.textContent = asset.name + ' ($' + asset.price + ')';
+                select.appendChild(opt);
+            });
+        }
+
+        function addLog(message, isError = false) {
+            const logEl = document.getElementById('log');
+            const time = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+            logEl.innerHTML += `<div style="color:${isError?'#f87171':'#a5b4fc'}">[Day ${day} ${time}] ${message}</div>`;
+            logEl.scrollTop = logEl.scrollHeight;
+        }
+
+        function nextDay() {
+            day++;
+            
+            // Simulate price movement for all assets
+            assets.forEach(asset => {
+                const change = (Math.random() * asset.volatility * 2 - asset.volatility) / 100;
+                asset.price = Math.max(10, Math.round(asset.price * (1 + change) * 100) / 100);
+            });
+
+            // Random small daily P&L on holdings (mark-to-market)
+            let dailyPnL = 0;
+            Object.keys(portfolio).forEach(symbol => {
+                const asset = assets.find(a => a.name === symbol);
+                if (asset) {
+                    // Simple unrealized gain simulation
+                    const dailyMove = (Math.random() * 4 - 2);
+                    dailyPnL += Math.round(portfolio[symbol].qty * asset.price * dailyMove / 100);
+                }
+            });
+            
+            if (dailyPnL !== 0) {
+                balance += dailyPnL;
+                addLog(`Daily market move: ${dailyPnL > 0 ? '+' : ''}\[ {dailyPnL}`);
+            }
+
+            addLog(`Advanced to Day ${day}`);
+            updateUI();
+            saveGame();
+        }
+
+        function executeTrade() {
+            const symbol = document.getElementById('asset-select').value;
+            const action = document.getElementById('action').value;
+            let qty = parseInt(document.getElementById('quantity').value);
+
+            if (!qty || qty <= 0) {
+                addLog("Quantity must be greater than 0", true);
+                return;
+            }
+
+            const asset = assets.find(a => a.name === symbol);
+            if (!asset) return;
+
+            const cost = Math.round(asset.price * qty);
+
+            if (action === 'buy') {
+                if (cost > balance) {
+                    addLog("Insufficient balance!", true);
+                    return;
+                }
+                balance -= cost;
+                
+                if (!portfolio[symbol]) {
+                    portfolio[symbol] = { qty: 0, avgPrice: asset.price };
+                }
+                
+                const totalCost = portfolio[symbol].qty * portfolio[symbol].avgPrice + cost;
+                const totalQty = portfolio[symbol].qty + qty;
+                portfolio[symbol].avgPrice = Math.round(totalCost / totalQty);
+                portfolio[symbol].qty = totalQty;
+
+                addLog(`Bought ${qty} ${symbol} @ \]{asset.price}`);
+            } 
+            else { // sell
+                if (!portfolio[symbol] || portfolio[symbol].qty < qty) {
+                    addLog("Not enough shares to sell", true);
+                    return;
+                }
+                balance += cost;
+                portfolio[symbol].qty -= qty;
+                if (portfolio[symbol].qty === 0) delete portfolio[symbol];
+                addLog(`Sold ${qty} ${symbol} @ $${asset.price}`);
+            }
+
+            updateUI();
+            saveGame();
+        }
+
+        function resetGame() {
+            if (confirm("Reset everything and start over?")) {
+                balance = 10000;
+                day = 1;
+                portfolio = {};
+                localStorage.removeItem('tradeLearn');
+                document.getElementById('log').innerHTML = '';
+                addLog("Simulation reset. Good luck!");
+                updateUI();
+            }
+        }
+
+        // Initialize
+        loadGame();
+        updateUI();
+        addLog("Welcome to TradeLearn! Start trading and advance days to see results.");
+    </script>
+</body>
+</html>
